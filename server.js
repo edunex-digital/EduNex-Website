@@ -12,14 +12,33 @@ const { JWT_SECRET, SCANNER_KEY } = process.env;
 if (!JWT_SECRET) throw new Error("JWT_SECRET is missing in environment variables");
 if (!SCANNER_KEY) throw new Error("SCANNER_KEY is missing in environment variables");
 
+const extraOrigins = (process.env.CORS_ORIGIN || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
 const allowedOrigins = [
-  process.env.CORS_ORIGIN,
+  ...extraOrigins,
   process.env.FRONTEND_ORIGIN,
+  "https://edunex-website.netlify.app",
+  "https://edunex-saas-qqi3.netlify.app",
   "https://edunex-saas.netlify.app",
   "http://localhost:5500",
   "http://127.0.0.1:5500",
 ].filter(Boolean);
-app.use(cors({ origin: (origin, cb) => cb(null, !origin || allowedOrigins.includes(origin)) }));
+
+const corsOptions = {
+  origin: (origin, cb) => {
+    if (!origin || allowedOrigins.includes(origin)) return cb(null, true);
+    return cb(new Error("Not allowed by CORS"));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"],
+};
+
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 app.use(express.json({ limit: "2mb" }));
 
 // Names HTML mein dikhte hain, isliye markup wale characters hata dete hain.
