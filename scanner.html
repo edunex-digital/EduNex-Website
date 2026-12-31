@@ -7,64 +7,99 @@
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; }
-    main { max-width: 560px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
-    h1 { font-size: 20px; margin: 0; }
-    .muted { color: #94a3b8; font-size: 13px; }
-    .card { background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 14px; }
-    input, select, button { font: inherit; border-radius: 10px; border: 1px solid #475569; padding: 10px 12px; background: #0f172a; color: #f8fafc; }
-    button { background: #10b981; border-color: #10b981; color: #052e1b; font-weight: 700; cursor: pointer; }
-    button.ghost { background: transparent; color: #cbd5e1; border-color: #475569; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f1f5f9; color: #0f172a; min-height: 100vh; }
+    .top { background: linear-gradient(135deg, #1e1b4b, #312e81 55%, #1d4ed8); color: #fff; padding: 16px; }
+    .top > div { max-width: 1040px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 44px; height: 44px; border-radius: 12px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); display: grid; place-items: center; font-weight: 800; }
+    h1 { font-size: 18px; margin: 0; }
+    .sub { font-size: 12px; color: #c7d2fe; }
+    .clock { text-align: right; font-variant-numeric: tabular-nums; }
+    .clock strong { display: block; font-size: 22px; }
+    main { max-width: 1040px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+    @media (min-width: 860px) { main { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } #keyForm { grid-column: 1 / -1; } }
+    .col { display: grid; gap: 16px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; box-shadow: 0 4px 16px rgba(15,23,42,.06); }
+    .muted { color: #64748b; font-size: 13px; }
+    input, select, button { font: inherit; font-size: 14px; border-radius: 10px; border: 1px solid #cbd5e1; padding: 11px 14px; background: #fff; color: #0f172a; }
+    button { background: #4f46e5; border-color: #4f46e5; color: #fff; font-weight: 600; cursor: pointer; }
+    button.ghost { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.3); }
     .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .row > input { flex: 1; min-width: 0; }
-    #reader { overflow: hidden; border-radius: 12px; }
-    #result { font-size: 18px; font-weight: 700; text-align: center; }
-    #result.ok { border-color: #10b981; background: #064e3b; }
-    #result.warn { border-color: #f59e0b; background: #78350f; }
-    #result.bad { border-color: #f43f5e; background: #881337; }
-    .log { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid #334155; font-size: 14px; }
+    .row > input, .row > select { flex: 1; min-width: 0; }
+    .viewport { position: relative; background: #0f172a; border-radius: 14px; overflow: hidden; min-height: 260px; margin-bottom: 12px; }
+    .viewport .hint { position: absolute; inset: 0; display: grid; place-items: center; color: #94a3b8; font-size: 14px; text-align: center; padding: 24px; }
+    #reader { position: relative; }
+    #reader:not(:empty) + .hint { display: none; }
+    #result { font-size: 17px; font-weight: 700; text-align: center; border-width: 2px; }
+    #result.ok { border-color: #10b981; background: #ecfdf5; color: #065f46; }
+    #result.warn { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+    #result.bad { border-color: #f43f5e; background: #fff1f2; color: #9f1239; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .stat { padding: 12px; }
+    .stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+    .log { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #f1f5f9; font-size: 14px; }
+    .log small { display: block; color: #64748b; }
+    .time { font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; background: #eef2ff; color: #3730a3; padding: 4px 8px; border-radius: 8px; }
+    #list { max-height: 420px; overflow-y: auto; margin-top: 10px; }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
+<header class="top">
+  <div>
+    <div class="brand"><div class="logo">ED</div><div><h1>Edunex Digital</h1><div class="sub">Attendance Scanner</div></div></div>
+    <div class="row">
+      <div class="clock"><strong id="clock">--:--</strong><span class="sub" id="date"></span></div>
+      <button class="ghost" id="keyBtn">Scanner Key</button>
+    </div>
+  </div>
+</header>
 <main>
-  <header class="row" style="justify-content:space-between">
-    <div><h1>Edunex Attendance Scanner</h1><div class="muted" id="clock"></div></div>
-    <button class="ghost" id="keyBtn">Scanner Key</button>
-  </header>
-
   <form class="card hidden" id="keyForm">
     <div class="muted" style="margin-bottom:8px">Is device par ek baar scanner key daalein. Phir kisi bhi school ka QR scan hoga.</div>
     <div class="row"><input id="keyInput" type="password" placeholder="Scanner key" /><button>Save</button></div>
   </form>
 
-  <section class="card">
-    <div class="row" style="margin-bottom:10px">
-      <select id="mode">
-        <option value="auto">Auto (In / Out)</option>
-        <option value="in">Sirf In</option>
-        <option value="out">Sirf Out</option>
-      </select>
-      <button id="camBtn">Camera Start</button>
-    </div>
-    <div id="reader"></div>
-    
-  </section>
+  <div class="col">
+    <section class="card">
+      <div class="viewport"><div id="reader"></div><div class="hint">Camera Start dabayein aur ID card ka QR saamne rakhein</div></div>
+      <div class="row">
+        <select id="mode" aria-label="Attendance mode">
+          <option value="auto">Auto (In / Out)</option>
+          <option value="in">Sirf In</option>
+          <option value="out">Sirf Out</option>
+        </select>
+        <button id="camBtn">Camera Start</button>
+      </div>
+      
+    </section>
+    <div class="card hidden" id="result" role="status"></div>
+  </div>
 
-  <div class="card hidden" id="result" role="status"></div>
-
-  <section class="card">
-    <div class="row" style="justify-content:space-between"><strong>Aaj ki attendance</strong><span class="muted" id="count"></span></div>
-    <div id="list"></div>
-  </section>
+  <div class="col">
+    <section class="stats">
+      <div class="card stat"><span class="muted">Present</span><b id="count">0</b></div>
+      <div class="card stat"><span class="muted">Students</span><b id="students">0</b></div>
+      <div class="card stat"><span class="muted">Teachers</span><b id="teachers">0</b></div>
+    </section>
+    <section class="card">
+      <strong>Aaj ki attendance</strong>
+      <div id="list"><div class="muted">Abhi koi scan nahi hua.</div></div>
+    </section>
+  </div>
 </main>
 
 <script>
-  const API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:4000' : 'https://edunex-saas.onrender.com';
+  const API_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://localhost:4000' : 'https://edunex-website-n0x7.onrender.com';
   const $ = (id) => document.getElementById(id);
   let camera = null, busy = false, last = { code: '', at: 0 };
 
-  setInterval(() => { $('clock').textContent = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST'; }, 1000);
+  function tick() {
+    const now = new Date(), zone = { timeZone: 'Asia/Kolkata' };
+    $('clock').textContent = now.toLocaleTimeString('en-IN', zone);
+    $('date').textContent = now.toLocaleDateString('en-IN', { ...zone, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  tick(); setInterval(tick, 1000);
 
   async function api(path, body) {
     const headers = { 'Content-Type': 'application/json' };
@@ -120,16 +155,21 @@
   async function loadToday() {
     try {
       const { records } = await api('/api/scan/today');
-      $('count').textContent = `Present: ${records.length}`;
+      $('count').textContent = records.length;
+      $('students').textContent = records.filter((r) => r.type === 'student').length;
+      $('teachers').textContent = records.filter((r) => r.type === 'teacher').length;
       $('list').replaceChildren(...records.slice(0, 30).map((r) => {
-        const row = document.createElement('div');
+        const row = document.createElement('div'), who = document.createElement('div'), name = document.createElement('strong'), info = document.createElement('small'), time = document.createElement('span');
         row.className = 'log';
-        const a = document.createElement('div'), b = document.createElement('div');
-        a.textContent = `${r.name} • ${r.code} • ${r.school}`;
-        b.textContent = `${r.in_time || '—'} / ${r.out_time || '—'}`;
-        row.append(a, b);
+        time.className = 'time';
+        name.textContent = r.name;
+        info.textContent = `${r.code} • ${r.school}`;
+        time.textContent = `${r.in_time || '—'} / ${r.out_time || '—'}`;
+        who.append(name, info);
+        row.append(who, time);
         return row;
       }));
+      if (!records.length) $('list').textContent = 'Abhi koi scan nahi hua.';
     } catch (err) { show('bad', err.message); }
   }
 
