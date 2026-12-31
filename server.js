@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { pool } from "./db.js";
 import { ensureSchema, setAdmin } from "./schema.js";
 
@@ -133,7 +134,7 @@ async function loadSchools(user) {
     const mine = people.rows.filter((p) => p.school_id === s.id);
     return {
       ...s.data,
-      id: s.id, name: s.name, city: s.city, code: s.code, monogram: s.monogram, color: s.color, username: s.username,
+      id: s.id, name: s.name, city: s.city, code: s.code, monogram: s.monogram, color: s.color, username: s.username, ...(user.role === "admin" ? { scannerCode: s.scanner_code || "" } : {}),
       students: mine.filter((p) => p.type === "student").map((p) => ({ id: p.code, name: p.name, className: p.group_name, phone: p.phone })),
       teachers: mine.filter((p) => p.type === "teacher").map((p) => ({ id: p.code, name: p.name, subject: p.group_name, phone: p.phone })),
     };
@@ -156,15 +157,33 @@ app.post("/api/schools", guard("admin"), wrap(async (req, res) => {
   const color = /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : "#4f46e5";
   const id = `sch-${Date.now()}`;
   const client = await pool.connect();
-  try {
+ try {
     await client.query("BEGIN");
+    const monogram = clean(b.monogram).toUpperCase().slice(0, 3) || code;
+    const city = clean(b.city);
+
+    let scannerCode = "";
+    for (let i = 0; i < 5; i++) {
+      const candidate = generateScannerCode(code);
+      try {
+        await client.query(
+          `INSERT INTO ex_schools (id, name, city, code, monogram, color, scanner_code)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [id, name, city, code, monogram, color, candidate]
+        );
+        scannerCode = candidate;
+        break;
+      } catch (err) {
+        if (err.code !== "23505" || i === 4) throw err;
+      }
+    }
+
     await client.query(
-      "INSERT INTO ex_schools (id, name, city, code, monogram, color) VALUES ($1,$2,$3,$4,$5,$6)",
-      [id, name, clean(b.city), code, clean(b.monogram).toUpperCase().slice(0, 3) || code.slice(0, 2), color]);
-    await client.query("INSERT INTO ex_users (username, password_hash, role, school_id) VALUES ($1,$2,'school',$3)",
-      [username, await bcrypt.hash(password, 10), id]);
+      "INSERT INTO ex_users (username, password_hash, role, school_id) VALUES ($1, $2, 'school', $3)",
+      [username, await bcrypt.hash(password, 10), id]
+    );
     await client.query("COMMIT");
-    res.status(201).json({ ok: true, id });
+    res.status(201).json({ ok: true, id, scannerCode });
   } catch (err) {
     await client.query("ROLLBACK");
     if (err.code === "23505") return res.status(409).json({ error: "Ye username ya school code pehle se hai" });
@@ -173,13 +192,28 @@ app.post("/api/schools", guard("admin"), wrap(async (req, res) => {
     client.release();
   }
 }));
-
 app.delete("/api/schools/:id", guard("admin"), wrap(async (req, res) => {
   const r = await pool.query("DELETE FROM ex_schools WHERE id = $1", [req.params.id]);
   if (!r.rowCount) return res.status(404).json({ error: "School not found" });
   res.json({ ok: true });
 }));
+app.post("/api/schools/:id/rotate-scanner-key", guard("admin"), wrap(async (req, res) => {
+  const { rows } = await pool.query("SELECT id, code FROM ex_schools WHERE id = $1", [req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: "School nahi mila" });
 
+  let scannerCode = "";
+  for (let i = 0; i < 5; i++) {
+    const candidate = generateScannerCode(rows[0].code);
+    try {
+      await pool.query("UPDATE ex_schools SET scanner_code = $1 WHERE id = $2", [candidate, rows[0].id]);
+      scannerCode = candidate;
+      break;
+    } catch (err) {
+      if (err.code !== "23505" || i === 4) throw err;
+    }
+  }
+  res.json({ ok: true, id: rows[0].id, scannerCode });
+}));
 app.put("/api/schools/:id/password", guard("admin"), wrap(async (req, res) => {
   const password = String(req.body?.password || "");
   if (password.length < 6) return res.status(400).json({ error: "Password kam se kam 6 characters" });
@@ -255,6 +289,11 @@ async function scannerAccess(req) {
     return null;
   }
   return userFromToken(req);
+}
+function generateScannerCode(schoolCode = "SCH") {
+  const clean = String(schoolCode || "SCH").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "SCH";
+  const rand = crypto.randomBytes(3).toString("hex").toUpperCase();
+  return `${clean}-SCAN-${rand}`;
 }
 
 app.post("/api/attendance/scan", wrap(async (req, res) => {
