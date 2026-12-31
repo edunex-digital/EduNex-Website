@@ -242,8 +242,18 @@ const RECORDS = `SELECT a.code, p.name, p.type, p.group_name AS "group", s.name 
 
 // Scanner: ya to scanner key, ya logged-in admin/school.
 async function scannerAccess(req) {
-  const key = req.headers["x-scanner-key"];
-  if (key) return key === SCANNER_KEY ? { role: "admin" } : null;
+  const key = String(req.headers["x-scanner-key"] || "").trim();
+  if (key) {
+    if (key === SCANNER_KEY) return { role: "admin" };
+    const { rows } = await pool.query(
+      "SELECT id, name FROM ex_schools WHERE scanner_code = $1 LIMIT 1",
+      [key]
+    );
+    if (rows[0]) {
+      return { role: "school", school_id: rows[0].id, school_name: rows[0].name };
+    }
+    return null;
+  }
   return userFromToken(req);
 }
 

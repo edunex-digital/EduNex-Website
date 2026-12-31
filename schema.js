@@ -41,6 +41,10 @@ export async function ensureSchema() {
       UNIQUE (code, scan_date)
     );
   `);
+  await pool.query(`
+    ALTER TABLE ex_schools ADD COLUMN IF NOT EXISTS scanner_code TEXT UNIQUE;
+    CREATE UNIQUE INDEX IF NOT EXISTS ex_schools_scanner_code_idx ON ex_schools (scanner_code);
+  `);
 }
 
 export async function setAdmin(username, password) {
